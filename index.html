@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>실시간 날씨 대시보드</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            transition: background 1s ease-in-out;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .glass-input {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+        }
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.5);
+            outline: none;
+        }
+        /* Custom scrollbar for search history */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white flex flex-col items-center justify-between p-4 md:p-8">
+
+    <header class="w-full max-w-4xl flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+        <div class="flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center shadow-lg border border-white/10">
+                <i class="fa-solid fa-cloud-sun-rain text-2xl text-cyan-300 animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-wide bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">METEO STREAM</h1>
+                <p class="text-xs text-white/60">OpenWeatherMap 실시간 기상 관측소</p>
+            </div>
+        </div>
+
+        <!-- API Key Setup Action Panel -->
+        <div class="flex items-center gap-2">
+            <button onclick="toggleApiKeyModal()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold flex items-center gap-2 transition active:scale-95">
+                <i class="fa-solid fa-key text-amber-400"></i>
+                <span id="api-key-status-text">API 키 설정 필요</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 my-auto items-start">
+        
+        <!-- Left Column: City Search & Controls (5 Cols) -->
+        <section class="lg:col-span-5 flex flex-col gap-4 w-full">
+            <!-- Search Card -->
+            <div class="glass-card rounded-3xl p-6 shadow-xl">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-cyan-400 mb-4">도시 검색</h3>
+                
+                <form onsubmit="handleSearchSubmit(event)" class="relative flex items-center mb-4">
+                    <input type="text" id="city-input" placeholder="영문 도시 이름 입력 (예: Seoul, London)" 
+                           class="w-full glass-input px-4 py-3.5 pl-11 rounded-2xl text-sm placeholder-white/40 focus:ring-2 focus:ring-cyan-400/50">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 text-white/40 text-sm"></i>
+                    <button type="submit" class="absolute right-2 px-3 py-2 bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-900 rounded-xl text-xs font-bold transition">
+                        조회
+                    </button>
+                </form>
+
+                <!-- Recommendation badges -->
+                <div class="flex flex-wrap gap-2 mb-4">
+                    <span class="text-xs text-white/50 py-1">추천 도시:</span>
+                    <button onclick="triggerQuickSearch('Seoul')" class="text-xs bg-white/5 hover:bg-white/15 px-2.5 py-1 rounded-lg border border-white/5 transition">서울</button>
+                    <button onclick="triggerQuickSearch('Tokyo')" class="text-xs bg-white/5 hover:bg-white/15 px-2.5 py-1 rounded-lg border border-white/5 transition">도쿄</button>
+                    <button onclick="triggerQuickSearch('New York')" class="text-xs bg-white/5 hover:bg-white/15 px-2.5 py-1 rounded-lg border border-white/5 transition">뉴욕</button>
+                    <button onclick="triggerQuickSearch('London')" class="text-xs bg-white/5 hover:bg-white/15 px-2.5 py-1 rounded-lg border border-white/5 transition">런던</button>
+                </div>
+            </div>
+
+            <!-- Search History Card -->
+            <div class="glass-card rounded-3xl p-6 shadow-xl flex flex-col">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-cyan-400">최근 검색 기록</h3>
+                    <button onclick="clearHistory()" class="text-xs text-white/40 hover:text-rose-400 transition">전체 삭제</button>
+                </div>
+                <div id="history-list" class="flex flex-col gap-2 max-h-[160px] overflow-y-auto pr-1">
+                    <p class="text-xs text-white/40 text-center py-4">최근 검색한 기록이 없습니다.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-7 w-full">
+            <!-- Loading Indicator Placeholder -->
+            <div id="weather-loading" class="hidden glass-card rounded-3xl p-12 shadow-xl flex-col items-center justify-center text-center">
+                <div class="w-12 h-12 border-4 border-cyan-400/30 border-t-cyan-400 rounded-full animate-spin mb-4"></div>
+                <p class="text-sm text-cyan-300 font-medium">실시간 기상 기압계 데이터를 전송받는 중...</p>
+            </div>
+
+            <!-- Empty / Guide Screen -->
+            <div id="weather-placeholder" class="glass-card rounded-3xl p-12 shadow-xl flex flex-col items-center justify-center text-center">
+                <i class="fa-solid fa-wind text-5xl text-white/20 mb-4 animate-bounce"></i>
+                <h2 class="text-lg font-bold mb-2">날씨 정보를 조회해 보세요</h2>
+                <p class="text-xs text-white/50 max-w-xs leading-relaxed">
+                    상단에서 OpenWeatherMap API 키를 입력하고, 왼쪽 검색창에 도시명을 입력해 실시간 날씨 데이터 대시보드를 활성화하세요.
+                </p>
+            </div>
+
+            <!-- Main Weather Display Dashboard -->
+            <div id="weather-card" class="hidden glass-card rounded-3xl p-6 md:p-8 shadow-2xl relative overflow-hidden transition-all duration-500">
+                <!-- Weather Background decorative absolute circles -->
+                <div id="weather-glow" class="absolute -right-24 -top-24 w-60 h-60 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+                
+                <!-- Main Core Weather -->
+                <div class="flex justify-between items-start mb-8 relative z-10">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs font-bold bg-cyan-500/20 text-cyan-300 px-3 py-1 rounded-full border border-cyan-400/30 tracking-widest uppercase">LIVE</span>
+                            <span id="country-badge" class="text-xs text-white/70 bg-black/20 px-2.5 py-1 rounded-full font-bold">KR</span>
+                        </div>
+                        <h2 id="weather-city-name" class="text-3xl font-black tracking-tight mt-2">서울</h2>
+                        <p id="weather-date" class="text-xs text-white/60 font-mono mt-1">2026. 07. 14 PM 12:20</p>
+                    </div>
+                    <!-- Weather Condition Large Icon -->
+                    <div class="text-right">
+                        <img id="weather-icon" src="" alt="Weather Icon" class="w-20 h-20 drop-shadow-[0_8px_16px_rgba(255,255,255,0.2)]" onerror="this.src='https://placehold.co/80?text=Weather'">
+                        <p id="weather-description" class="text-sm font-semibold tracking-wide text-cyan-300">튼구름</p>
+                    </div>
+                </div>
+
+                <!-- Temperature & Summary Display -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 py-6 border-y border-white/10 mb-6 relative z-10">
+                    <div class="flex items-center gap-4">
+                        <span id="weather-temp" class="text-6xl font-black tracking-tighter">27.5°</span>
+                        <div>
+                            <p class="text-xs text-white/50 uppercase tracking-widest">체감 온도</p>
+                            <p id="weather-feels-like" class="text-base font-bold text-white">29.1°C</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-sm justify-items-stretch md:justify-items-end">
+                        <div class="text-left md:text-right">
+                            <p class="text-xs text-white/50">최저 기온</p>
+                            <p id="weather-temp-min" class="font-semibold text-sky-300">24°C</p>
+                        </div>
+                        <div class="text-left md:text-right">
+                            <p class="text-xs text-white/50">최고 기온</p>
+                            <p id="weather-temp-max" class="font-semibold text-rose-400">30°C</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Secondary Weather Stats -->
+                <div class="grid grid-cols-3 gap-4 relative z-10">
+                    <div class="bg-white/5 border border-white/5 rounded-2xl p-4 text-center hover:bg-white/10 transition">
+                        <i class="fa-solid fa-droplet text-cyan-400 text-lg mb-2"></i>
+                        <p class="text-xs text-white/50 mb-0.5">습도</p>
+                        <p id="weather-humidity" class="text-sm font-bold">65%</p>
+                    </div>
+                    <div class="bg-white/5 border border-white/5 rounded-2xl p-4 text-center hover:bg-white/10 transition">
+                        <i class="fa-solid fa-wind text-teal-400 text-lg mb-2"></i>
+                        <p class="text-xs text-white/50 mb-0.5">풍속</p>
+                        <p id="weather-wind-speed" class="text-sm font-bold">3.2 m/s</p>
+                    </div>
+                    <div class="bg-white/5 border border-white/5 rounded-2xl p-4 text-center hover:bg-white/10 transition">
+                        <i class="fa-solid fa-gauge text-purple-400 text-lg mb-2"></i>
+                        <p class="text-xs text-white/50 mb-0.5">기압</p>
+                        <p id="weather-pressure" class="text-sm font-bold">1013 hPa</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Error Notification Alert Box -->
+            <div id="weather-error" class="hidden glass-card border-rose-500/30 rounded-3xl p-8 text-center shadow-xl">
+                <div class="w-14 h-14 bg-rose-500/10 text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-rose-500/25 animate-bounce">
+                    <i class="fa-solid fa-circle-exclamation text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-rose-400 mb-1">날씨 정보 요청 실패</h3>
+                <p id="weather-error-msg" class="text-xs text-white/70 max-w-sm mx-auto leading-relaxed mb-6">
+                    API 데이터를 해석하는 도중 오류가 발생했습니다.
+                </p>
+                <button onclick="resetToPlaceholder()" class="px-4 py-2 bg-white/10 hover:bg-white/15 text-xs font-semibold rounded-xl border border-white/10 transition">
+                    다시 돌아가기
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <div id="api-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="glass-card rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-white/10">
+            <button onclick="toggleApiKeyModal()" class="absolute top-4 right-4 text-white/40 hover:text-white transition">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+            
+            <div class="text-center mb-6">
+                <div class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-amber-500/25">
+                    <i class="fa-solid fa-key text-xl"></i>
+                </div>
+                <h3 class="text-lg font-bold">OpenWeatherMap API 설정</h3>
+                <p class="text-xs text-white/50 mt-1">이 기능은 실시간 위성 데이터를 수신받기 위해 필요합니다.</p>
+            </div>
+
+            <div class="space-y-4 mb-6">
+                <div class="text-left text-xs bg-slate-900/40 p-3.5 rounded-xl border border-white/5 leading-relaxed space-y-1.5 text-white/70">
+                    <p class="font-semibold text-white"><i class="fa-solid fa-info-circle text-cyan-400 mr-1"></i> API 키 발급 방법</p>
+                    <p>1. <a href="https://openweathermap.org/" target="_blank" class="text-cyan-400 underline hover:text-cyan-300">openweathermap.org</a> 회원가입</p>
+                    <p>2. API Keys 탭에서 무료 키 발급</p>
+                    <p>3. 발급된 키를 아래 상자에 입력해 주세요.</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-white/70 uppercase tracking-wider mb-2">API KEY</label>
+                    <input type="password" id="api-key-input" placeholder="여기에 API Key를 붙여넣으세요"
+                           class="w-full glass-input px-4 py-3 rounded-xl text-xs font-mono">
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button onclick="toggleApiKeyModal()" class="flex-1 py-3 bg-white/5 hover:bg-white/10 active:scale-95 text-xs font-bold rounded-xl border border-white/5 transition">
+                    취소
+                </button>
+                <button onclick="saveApiKey()" class="flex-1 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 hover:opacity-90 active:scale-95 text-slate-900 text-xs font-black rounded-xl shadow-lg transition">
+                    저장 후 적용
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-message" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 text-center text-xs bg-slate-950/80 backdrop-blur-md border border-white/10 px-4 py-2.5 rounded-2xl max-w-xs shadow-2xl opacity-0 transform translate-y-2 transition-all duration-300 pointer-events-none">
+        <span id="toast-text">안내 메시지</span>
+    </div>
+
+    <!-- Footer -->
+    <footer class="w-full text-center py-4 text-xs text-white/40 tracking-wider mt-6">
+        <p>© 2026 Meteo Stream Dashboard. Reference <span class="font-bold text-white/60">image_643dd3.png</span></p>
+    </footer>
+
+    <script>
+        // --- 핵심 변수 및 환경 설정 ---
+        // 이미지 image_643dd3.png에 제시된 핵심 변수 규칙
+        let API_KEY = ""; 
+
+        // 최근 검색 기록을 담을 배열
+        let searchHistory = [];
+
+        // 앱 초기 로드 시 실행될 이벤트 리스너
+        window.onload = function() {
+            loadSavedApiKey();
+            loadHistory();
+            
+            // 로드되었을 때 API_KEY가 있으면 기본으로 서울 날씨를 가져옴
+            if (API_KEY) {
+                getWeather("Seoul");
+            } else {
+                showToast("API 키를 등록해 날씨 관측소를 활성화하세요!");
+            }
+        };
+
+        // --- API 키 관리 함수 ---
+        function loadSavedApiKey() {
+            const savedKey = localStorage.getItem("weather_api_key");
+            const statusText = document.getElementById("api-key-status-text");
+            
+            if (savedKey) {
+                API_KEY = savedKey;
+                document.getElementById("api-key-input").value = savedKey;
+                statusText.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i> API 키 활성화됨`;
+            } else {
+                statusText.innerHTML = `<i class="fa-solid fa-key text-amber-400"></i> API 키 설정 필요`;
+            }
+        }
+
+        function saveApiKey() {
+            const keyVal = document.getElementById("api-key-input").value.trim();
+            if (!keyVal) {
+                showToast("API 키를 입력하세요!");
+                return;
+            }
+            
+            localStorage.setItem("weather_api_key", keyVal);
+            API_KEY = keyVal;
+            loadSavedApiKey();
+            toggleApiKeyModal();
+            showToast("API 키가 안전하게 저장되었습니다.");
+            
+            // 저장 성공 시 기본으로 서울 날씨 조회
+            getWeather("Seoul");
+        }
+
+        function toggleApiKeyModal() {
+            const modal = document.getElementById("api-modal");
+            modal.classList.toggle("hidden");
+        }
+
+        // --- 최근 검색 기록 관리 함수 ---
+        function loadHistory() {
+            const savedHistory = localStorage.getItem("weather_search_history");
+            if (savedHistory) {
+                searchHistory = JSON.parse(savedHistory);
+                renderHistory();
+            }
+        }
+
+        function saveHistory(city) {
+            // 중복 제거 및 최근 기록 맨 앞으로 이동
+            searchHistory = searchHistory.filter(item => item.toLowerCase() !== city.toLowerCase());
+            searchHistory.unshift(city);
+            
+            // 최대 5개까지만 유지
+            if (searchHistory.length > 5) {
+                searchHistory.pop();
+            }
+            
+            localStorage.setItem("weather_search_history", JSON.stringify(searchHistory));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const historyList = document.getElementById("history-list");
+            if (searchHistory.length === 0) {
+                historyList.innerHTML = `<p class="text-xs text-white/40 text-center py-4">최근 검색한 기록이 없습니다.</p>`;
+                return;
+            }
+
+            historyList.innerHTML = searchHistory.map(city => `
+                <div class="flex items-center justify-between bg-white/5 border border-white/5 px-4 py-2.5 rounded-xl hover:bg-white/10 transition group">
+                    <button onclick="triggerQuickSearch('${city}')" class="text-xs font-semibold text-white/80 hover:text-white flex-1 text-left truncate">
+                        <i class="fa-solid fa-location-dot mr-2 text-cyan-400"></i>${city}
+                    </button>
+                    <button onclick="deleteHistoryItem('${city}', event)" class="opacity-0 group-hover:opacity-100 text-xs text-white/40 hover:text-rose-400 px-1 transition">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function deleteHistoryItem(city, event) {
+            event.stopPropagation();
+            searchHistory = searchHistory.filter(item => item !== city);
+            localStorage.setItem("weather_search_history", JSON.stringify(searchHistory));
+            renderHistory();
+        }
+
+        function clearHistory() {
+            searchHistory = [];
+            localStorage.removeItem("weather_search_history");
+            renderHistory();
+            showToast("모든 검색 기록이 삭제되었습니다.");
+        }
+
+        // --- 날씨 조회 코어 로직 ---
+        function triggerQuickSearch(city) {
+            document.getElementById("city-input").value = city;
+            getWeather(city);
+        }
+
+        function handleSearchSubmit(event) {
+            event.preventDefault();
+            const cityValue = document.getElementById("city-input").value.trim();
+            if (!cityValue) {
+                showToast("도시명을 입력해 주세요!");
+                return;
+            }
+            getWeather(cityValue);
+        }
+
+        // --- STREAMING_CHUNK: core getWeather(city) function mapping image_643dd3.png ---
+        async function getWeather(city) {
+            // UI 상태 초기화
+            showLoadingState();
+
+            // 예외 1: API 키가 등록되지 않았을 경우
+            if (!API_KEY) {
+                showErrorState("API 키가 공백으로 비어있습니다. 대시보드 상단의 'API 키 설정 필요' 버튼을 눌러 유효한 OpenWeatherMap API 키를 입력해 주세요.");
+                toggleApiKeyModal();
+                return;
+            }
+
+            // 요청 URL 정의
+            const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&units=metric&lang=kr&appid=${API_KEY}`;
+
+            try {
+                // 이미지의 핵심 코드 구조: const res = await fetch(url);
+                const res = await fetch(url);
+                
+                // HTTP Response 에러 감지 및 수동 throw 처리
+                if (!res.ok) {
+                    if (res.status === 401) {
+                        throw new Error("API 키가 올바르지 않거나 아직 승인되지 않았습니다. (401 Unauthorized)");
+                    } else if (res.status === 404) {
+                        throw new Error(`도시명 '${city}'을(를) 찾을 수 없습니다. 정확한 영문명칭인지 확인해 주세요. (404 Not Found)`);
+                    } else {
+                        throw new Error(`서버 에러가 발생했습니다. (상태 코드: ${res.status})`);
+                    }
+                }
+
+                // 이미지의 핵심 코드 구조: const d = await res.json();
+                const d = await res.json();
+
+                // 정상적으로 파싱된 데이터를 UI에 반영
+                renderWeatherData(d);
+                saveHistory(d.name);
+
+            } catch (error) {
+                // 예외 처리 try-catch 완벽 가동
+                console.error("Weather App Error Log:", error);
+                showErrorState(error.message || "날씨 정보를 수신하는 동안 예기치 못한 문제가 발생했습니다.");
+            }
+        }
+
+        // --- STREAMING_CHUNK: Render Data & Dynamics Background Changer ---
+        function renderWeatherData(data) {
+            // UI 섹션 컨트롤
+            document.getElementById("weather-loading").classList.add("hidden");
+            document.getElementById("weather-placeholder").classList.add("hidden");
+            document.getElementById("weather-error").classList.add("hidden");
+            document.getElementById("weather-card").classList.remove("hidden");
+
+            // 데이터 치환
+            document.getElementById("weather-city-name").innerText = `${data.name}`;
+            document.getElementById("country-badge").innerText = data.sys.country;
+            document.getElementById("weather-temp").innerText = `${Math.round(data.main.temp)}°`;
+            document.getElementById("weather-feels-like").innerText = `${data.main.feels_like.toFixed(1)}°C`;
+            document.getElementById("weather-temp-min").innerText = `${Math.round(data.main.temp_min)}°C`;
+            document.getElementById("weather-temp-max").innerText = `${Math.round(data.main.temp_max)}°C`;
+            document.getElementById("weather-humidity").innerText = `${data.main.humidity}%`;
+            document.getElementById("weather-wind-speed").innerText = `${data.wind.speed} m/s`;
+            document.getElementById("weather-pressure").innerText = `${data.main.pressure} hPa`;
+            
+            // 날씨 설명 및 번역본
+            const weatherDesc = data.weather[0].description;
+            document.getElementById("weather-description").innerText = weatherDesc;
+
+            // 아이콘 리소스 처리
+            const iconCode = data.weather[0].icon;
+            document.getElementById("weather-icon").src = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+
+            // 날짜 업데이트
+            const now = new Date();
+            const dateString = now.toLocaleDateString('ko-KR', { 
+                year: 'numeric', 
+                month: 'long', 
+                day: 'numeric', 
+                weekday: 'long',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            document.getElementById("weather-date").innerText = dateString;
+
+            // 날씨 환경에 기반한 동적 테마 배경색상 전환
+            updateThemeByWeather(data.weather[0].main);
+        }
+
+        function updateThemeByWeather(mainWeather) {
+            const body = document.body;
+            const glow = document.getElementById("weather-glow");
+            let gradientClass = "from-slate-900 via-indigo-950 to-slate-900";
+            let glowBg = "bg-cyan-500/10";
+
+            switch (mainWeather.toLowerCase()) {
+                case "clear": // 맑음
+                    gradientClass = "from-amber-950 via-sky-900 to-slate-900";
+                    glowBg = "bg-amber-400/20";
+                    break;
+                case "clouds": // 흐림/구름
+                    gradientClass = "from-zinc-900 via-slate-800 to-zinc-950";
+                    glowBg = "bg-slate-400/20";
+                    break;
+                case "rain":
+                case "drizzle": // 비
+                    gradientClass = "from-slate-900 via-slate-900 to-blue-950";
+                    glowBg = "bg-blue-500/20";
+                    break;
+                case "thunderstorm": // 천둥번개
+                    gradientClass = "from-purple-950 via-zinc-900 to-slate-950";
+                    glowBg = "bg-purple-500/20";
+                    break;
+                case "snow": // 눈
+                    gradientClass = "from-slate-900 via-sky-950 to-emerald-950";
+                    glowBg = "bg-white/10";
+                    break;
+                default: // 대기 질 (안개, 먼지 등)
+                    gradientClass = "from-slate-900 via-stone-800 to-slate-900";
+                    glowBg = "bg-stone-500/10";
+                    break;
+            }
+
+            // 바디 배경 그라디언트 갱신
+            body.className = `min-h-screen bg-gradient-to-br ${gradientClass} text-white flex flex-col items-center justify-between p-4 md:p-8`;
+            glow.className = `absolute -right-24 -top-24 w-60 h-60 ${glowBg} rounded-full blur-3xl pointer-events-none`;
+        }
+
+        // --- UI 상태 변경 헬퍼 ---
+        function showLoadingState() {
+            document.getElementById("weather-loading").classList.remove("hidden");
+            document.getElementById("weather-placeholder").classList.add("hidden");
+            document.getElementById("weather-error").classList.add("hidden");
+            document.getElementById("weather-card").classList.add("hidden");
+        }
+
+        function showErrorState(errorMsg) {
+            document.getElementById("weather-loading").classList.add("hidden");
+            document.getElementById("weather-placeholder").classList.add("hidden");
+            document.getElementById("weather-card").classList.add("hidden");
+            
+            const errorBox = document.getElementById("weather-error");
+            errorBox.classList.remove("hidden");
+            document.getElementById("weather-error-msg").innerText = errorMsg;
+        }
+
+        function resetToPlaceholder() {
+            document.getElementById("weather-error").classList.add("hidden");
+            document.getElementById("weather-placeholder").classList.remove("hidden");
+        }
+
+        // --- Toast 알림 피드백 유틸리티 ---
+        function showToast(message) {
+            const toast = document.getElementById("toast-message");
+            const toastText = document.getElementById("toast-text");
+            toastText.innerText = message;
+            
+            toast.style.opacity = "1";
+            toast.style.transform = "translateY(0px) translateX(-50%)";
+            
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                toast.style.transform = "translateY(8px) translateX(-50%)";
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
